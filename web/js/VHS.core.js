@@ -511,34 +511,47 @@ async function uploadFile(file, progressCallback) {
     }
 }
 
-function addVAEOutputToggle(nodeType, nodeData) {
+function cancelVAELinkCleanup(node) {
+    clearTimeout(node.linkTimeout)
+    node.linkTimeout = false
+}
+
+function scheduleVAELinkCleanup(node, disconnect) {
+    const graph = node.graph
+    clearTimeout(node.linkTimeout)
+    node.linkTimeout = setTimeout(() => {
+        node.linkTimeout = false
+        if (graph && node.graph === graph) disconnect()
+    }, 50)
+}
+
+function addVAEToggleCallbacks(nodeType) {
     chainCallback(nodeType.prototype, "onNodeCreated", function() {
         this.reject_ue_connection = (input) => input?.name == "vae"
     })
+    chainCallback(nodeType.prototype, "onRemoved", function() {
+        cancelVAELinkCleanup(this)
+    })
+}
+
+function addVAEOutputToggle(nodeType, nodeData) {
+    addVAEToggleCallbacks(nodeType)
     chainCallback(nodeType.prototype, "onConnectionsChange", function(contype, slot, iscon, linfo) {
         let slotType = this.inputs[slot]?.type
         if (contype == LiteGraph.INPUT && slotType == "VAE") {
             if (iscon && linfo) {
                 if (this.linkTimeout) {
-                    clearTimeout(this.linkTimeout)
-                    this.linkTimeout = false
+                    cancelVAELinkCleanup(this)
                 } else if (this.outputs[0].type == "IMAGE") {
-                    this.linkTimeout = setTimeout(() => {
-                        if (this.outputs[0].type != "IMAGE") {
-                            return
-                        }
-                        this.linkTimeout = false
-                        this.disconnectOutput(0);
-                    }, 50)
+                    scheduleVAELinkCleanup(this, () => {
+                        if (this.outputs[0].type == "IMAGE") this.disconnectOutput(0)
+                    })
                 }
                 this.outputs[0].name = 'LATENT';
                 this.outputs[0].type = 'LATENT';
             } else{
                 if (this.outputs[0].type == "LATENT") {
-                    this.linkTimeout = setTimeout(() => {
-                        this.linkTimeout = false
-                        this.disconnectOutput(0);
-                    }, 50)
+                    scheduleVAELinkCleanup(this, () => this.disconnectOutput(0))
                 }
                 this.outputs[0].name = "IMAGE";
                 this.outputs[0].type = "IMAGE";
@@ -547,32 +560,22 @@ function addVAEOutputToggle(nodeType, nodeData) {
     });
 }
 function addVAEInputToggle(nodeType, nodeData) {
-    chainCallback(nodeType.prototype, "onNodeCreated", function() {
-        this.reject_ue_connection = (input) => input?.name == "vae"
-    })
+    addVAEToggleCallbacks(nodeType)
     chainCallback(nodeType.prototype, "onConnectionsChange", function(contype, slot, iscon, linf) {
         if (contype == LiteGraph.INPUT && slot == 3 && this.inputs[3].type == "VAE") {
             if (iscon && linf) {
                 if (this.linkTimeout) {
-                    clearTimeout(this.linkTimeout)
-                    this.linkTimeout = false
+                    cancelVAELinkCleanup(this)
                 } else if (this.inputs[0].type == "IMAGE") {
-                    this.linkTimeout = setTimeout(() => {
+                    scheduleVAELinkCleanup(this, () => {
                         //workaround for out of order loading
-                        if (this.inputs[0].type != "IMAGE") {
-                            return
-                        }
-                        this.linkTimeout = false
-                        this.disconnectInput(0);
-                    }, 50)
+                        if (this.inputs[0].type == "IMAGE") this.disconnectInput(0)
+                    })
                 }
                 this.inputs[0].type = 'LATENT';
             } else {
                 if (this.inputs[0].type == "LATENT") {
-                    this.linkTimeout = setTimeout(() => {
-                        this.linkTimeout = false
-                        this.disconnectInput(0);
-                    }, 50)
+                    scheduleVAELinkCleanup(this, () => this.disconnectInput(0))
                 }
                 this.inputs[0].type = "IMAGE";
             }
