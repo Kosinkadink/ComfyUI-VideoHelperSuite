@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import math
 import subprocess
 import numpy as np
 import re
@@ -87,38 +88,193 @@ def get_video_formats():
             format_widgets["video/"+ format_name] = widgets
     return formats, format_widgets
 
+_INT_STR_RE = re.compile(r"-?[0-9]+\Z")
+
+def _resolve_video_format_path(format_name):
+    if (
+        not isinstance(format_name, str)
+        or not format_name
+        or format_name in (".", "..")
+        or ".." in format_name
+        or "/" in format_name
+        or "\\" in format_name
+        or "\x00" in format_name
+        or (os.path.sep and os.path.sep in format_name)
+        or (os.path.altsep and os.path.altsep in format_name)
+        or os.path.basename(format_name) != format_name
+    ):
+        raise ValueError(f"Invalid video format name: {format_name!r}")
+    base_dir = os.path.realpath(base_formats_dir)
+    candidate = os.path.realpath(os.path.join(base_dir, format_name + ".json"))
+    try:
+        in_base = os.path.commonpath([base_dir, candidate]) == base_dir
+    except ValueError:
+        in_base = False
+    if not in_base or candidate == base_dir:
+        raise ValueError(f"Invalid video format name: {format_name!r}")
+    if os.path.isfile(candidate):
+        return candidate
+    video_format_path = folder_paths.get_full_path("VHS_video_formats", format_name)
+    if video_format_path is None or not os.path.isfile(video_format_path):
+        raise ValueError(f"Unknown video format: {format_name!r}")
+    return video_format_path
+
+def _collect_branch_options(video_format):
+    """Collect explicit string keys from dict branches in a format definition.
+
+    Supports legacy aliases declared in format dict branches (such as ProRes
+    numeric profiles "1"-"4") without exposing them in the UI dropdown or
+    allowing arbitrary unvalidated values.
+    """
+    branch_options = {}
+
+    def _visit(node):
+        if isinstance(node, list) and len(node) >= 2 and isinstance(node[0], str) and isinstance(node[1], dict):
+            keys = branch_options.setdefault(node[0], set())
+            for k, v in node[1].items():
+                if isinstance(k, str):
+                    keys.add(k)
+                _visit(v)
+
+    for k, v in video_format.items():
+        if k == "extra_widgets":
+            continue
+        elif k.endswith("_pass") and isinstance(v, list):
+            for item in v:
+                _visit(item)
+        else:
+            _visit(v)
+    return branch_options
+
+def _validate_format_widget(w, val, extra_combo_options=None):
+    if not isinstance(w, list) or len(w) < 2 or not isinstance(w[0], str):
+        raise ValueError(f"Invalid format widget definition: {w!r}")
+    name = w[0]
+    widget_type = w[1]
+    opts = w[2] if len(w) > 2 and isinstance(w[2], dict) else {}
+
+    if isinstance(widget_type, list):
+        for option in widget_type:
+            if type(val) is type(option) and val == option:
+                return option
+        if (
+            extra_combo_options
+            and isinstance(val, str)
+            and widget_type
+            and all(isinstance(o, str) for o in widget_type)
+            and val in extra_combo_options
+        ):
+            return val
+        raise ValueError(
+            f"Invalid value {val!r} for format widget {name!r}; expected one of {widget_type!r}"
+        )
+
+    if widget_type == "INT":
+        if isinstance(val, bool):
+            raise ValueError(f"Invalid INT value {val!r} for format widget {name!r}")
+        if isinstance(val, int):
+            num = int(val)
+        elif isinstance(val, float) and math.isfinite(val) and val.is_integer():
+            num = int(val)
+        elif isinstance(val, str) and _INT_STR_RE.fullmatch(val):
+            num = int(val)
+        else:
+            raise ValueError(f"Invalid INT value {val!r} for format widget {name!r}")
+        if "min" in opts and num < opts["min"]:
+            raise ValueError(
+                f"Value {num} for format widget {name!r} is below minimum {opts['min']}"
+            )
+        if "max" in opts and num > opts["max"]:
+            raise ValueError(
+                f"Value {num} for format widget {name!r} is above maximum {opts['max']}"
+            )
+        return num
+
+    if widget_type == "FLOAT":
+        if isinstance(val, bool) or not isinstance(val, (int, float)):
+            raise ValueError(f"Invalid FLOAT value {val!r} for format widget {name!r}")
+        num = float(val)
+        if not math.isfinite(num):
+            raise ValueError(f"Non-finite FLOAT value {val!r} for format widget {name!r}")
+        if "min" in opts and num < opts["min"]:
+            raise ValueError(
+                f"Value {num} for format widget {name!r} is below minimum {opts['min']}"
+            )
+        if "max" in opts and num > opts["max"]:
+            raise ValueError(
+                f"Value {num} for format widget {name!r} is above maximum {opts['max']}"
+            )
+        return int(val) if isinstance(val, int) else num
+
+    if widget_type == "BOOLEAN":
+        if not isinstance(val, bool):
+            raise ValueError(f"Invalid BOOLEAN value {val!r} for format widget {name!r}")
+        return bool(val)
+
+    raise ValueError(f"Unsupported format widget type {widget_type!r} for {name!r}")
+
 def apply_format_widgets(format_name, kwargs):
-    if os.path.exists(os.path.join(base_formats_dir, format_name + ".json")):
-        video_format_path = os.path.join(base_formats_dir, format_name + ".json")
-    else:
-        video_format_path = folder_paths.get_full_path("VHS_video_formats", format_name)
+    if not isinstance(kwargs, dict):
+        raise ValueError("Format widget arguments must be a dict")
+    video_format_path = _resolve_video_format_path(format_name)
     with open(video_format_path, 'r') as stream:
         video_format = json.load(stream)
+    branch_options = _collect_branch_options(video_format)
+    validated = {}
     for w in iterate_format(video_format):
+        if not isinstance(w, list) or len(w) < 2 or not isinstance(w[0], str):
+            raise ValueError(f"Invalid format widget definition: {w!r}")
         if w[0] not in kwargs:
-            if len(w) > 2 and 'default' in w[2]:
+            if len(w) > 2 and isinstance(w[2], dict) and 'default' in w[2]:
                 default = w[2]['default']
             else:
-                if type(w[1]) is list:
+                if isinstance(w[1], list):
+                    if not w[1]:
+                        raise ValueError(f"Empty options list for format widget {w[0]!r}")
                     default = w[1][0]
-                else:
+                elif w[1] in ("BOOLEAN", "INT", "FLOAT"):
                     #NOTE: This doesn't respect max/min, but should be good enough as a fallback to a fallback to a fallback
-                    default = {"BOOLEAN": False, "INT": 0, "FLOAT": 0, "STRING": ""}[w[1]]
-            kwargs[w[0]] = default
+                    default = {"BOOLEAN": False, "INT": 0, "FLOAT": 0}[w[1]]
+                else:
+                    raise ValueError(f"Unsupported format widget type {w[1]!r} for {w[0]!r}")
+            val = default
             logger.warn(f"Missing input for {w[0]} has been set to {default}")
+        else:
+            val = kwargs[w[0]]
+        validated[w[0]] = _validate_format_widget(w, val, extra_combo_options=branch_options.get(w[0]))
     wit = iterate_format(video_format, False)
     for w in wit:
         while isinstance(w, list):
+            if len(w) == 0:
+                raise ValueError("Invalid empty format widget entry")
             if len(w) == 1:
-                #TODO: mapping=kwargs should be safer, but results in key errors, investigate why
-                w = [Template(x).substitute(**kwargs) for x in w[0]]
+                if not isinstance(w[0], list):
+                    raise ValueError(f"Invalid format template entry: {w!r}")
+                try:
+                    w = [Template(x).substitute(validated) for x in w[0]]
+                except KeyError as e:
+                    raise ValueError(f"Unvalidated format template key: {e.args[0]!r}") from e
                 break
             elif isinstance(w[1], dict):
-                w = w[1][str(kwargs[w[0]])]
+                key = w[0]
+                if key in validated:
+                    branch_val = validated[key]
+                elif key == "has_alpha" and isinstance(kwargs.get("has_alpha"), bool):
+                    branch_val = kwargs["has_alpha"]
+                else:
+                    raise ValueError(f"Unvalidated format branch key: {key!r}")
+                str_val = str(branch_val)
+                if str_val not in w[1]:
+                    raise ValueError(f"Invalid value {branch_val!r} for format widget {key!r}")
+                w = w[1][str_val]
             elif len(w) > 3:
-                w = Template(w[3]).substitute(val=kwargs[w[0]])
+                if w[0] not in validated:
+                    raise ValueError(f"Unvalidated format widget: {w[0]!r}")
+                w = Template(w[3]).substitute(val=validated[w[0]])
             else:
-                w = str(kwargs[w[0]])
+                if w[0] not in validated:
+                    raise ValueError(f"Unvalidated format widget: {w[0]!r}")
+                w = str(validated[w[0]])
         wit.send(w)
     return video_format
 
@@ -435,13 +591,16 @@ class VideoCombine:
             if ffmpeg_path is None:
                 raise ProcessLookupError(f"ffmpeg is required for video outputs and could not be found.\nIn order to use video outputs, you must either:\n- Install imageio-ffmpeg with pip,\n- Place a ffmpeg executable in {os.path.abspath('')}, or\n- Install ffmpeg and add it to the system path.")
 
+            format_kwargs = dict(kwargs)
             if manual_format_widgets is not None:
                 logger.warn("Format args can now be passed directly. The manual_format_widgets argument is now deprecated")
-                kwargs.update(manual_format_widgets)
+                if not isinstance(manual_format_widgets, dict):
+                    raise ValueError("manual_format_widgets must be a dict")
+                format_kwargs.update(manual_format_widgets)
 
             has_alpha = first_image.shape[-1] == 4
-            kwargs["has_alpha"] = has_alpha
-            video_format = apply_format_widgets(format_ext, kwargs)
+            format_kwargs["has_alpha"] = has_alpha
+            video_format = apply_format_widgets(format_ext, format_kwargs)
             dim_alignment = video_format.get("dim_alignment", 2)
             if (first_image.shape[1] % dim_alignment) or (first_image.shape[0] % dim_alignment):
                 #output frames must be padded
@@ -805,15 +964,25 @@ class PruneOutputs:
         if options in ["All"]:
             delete_list.append(filenames[1][-1])
 
-        output_dirs = [folder_paths.get_output_directory(),
-                       folder_paths.get_temp_directory()]
+        output_dirs = [os.path.realpath(folder_paths.get_output_directory()),
+                       os.path.realpath(folder_paths.get_temp_directory())]
         for file in delete_list:
             #Check that path is actually an output directory
-            if (os.path.commonpath([output_dirs[0], file]) != output_dirs[0]) \
-                    and (os.path.commonpath([output_dirs[1], file]) != output_dirs[1]):
-                        raise Exception("Tried to prune output from invalid directory: " + file)
-            if os.path.exists(file):
-                os.remove(file)
+            if not isinstance(file, str) or "\x00" in file:
+                raise Exception("Tried to prune output from invalid directory: " + str(file))
+            real_file = os.path.realpath(file)
+            in_output_dir = False
+            for output_dir in output_dirs:
+                try:
+                    if os.path.commonpath([output_dir, real_file]) == output_dir and real_file != output_dir:
+                        in_output_dir = True
+                        break
+                except ValueError:
+                    pass
+            if not in_output_dir:
+                raise Exception("Tried to prune output from invalid directory: " + file)
+            if os.path.exists(real_file):
+                os.remove(real_file)
         return ()
 
 class BatchManager:
