@@ -1057,7 +1057,7 @@ class VideoInfo:
 
     CATEGORY = "Video Helper Suite 🎥🅥🅗🅢"
 
-    RETURN_TYPES = ("FLOAT","INT", "FLOAT", "INT", "INT", "FLOAT","INT", "FLOAT", "INT", "INT")
+    RETURN_TYPES = ("FLOAT","INT", "FLOAT", "INT", "INT", "FLOAT","INT", "FLOAT", "INT", "INT", "STRING")
     RETURN_NAMES = (
         "source_fps🟨",
         "source_frame_count🟨",
@@ -1069,6 +1069,7 @@ class VideoInfo:
         "loaded_duration🟦",
         "loaded_width🟦",
         "loaded_height🟦",
+        "filename",
     )
     FUNCTION = "get_video_info"
 
@@ -1082,7 +1083,7 @@ class VideoInfo:
             source_info.append(video_info[f"source_{key}"])
             loaded_info.append(video_info[f"loaded_{key}"])
 
-        return (*source_info, *loaded_info)
+        return (*source_info, *loaded_info, video_info["filename"])
 
 
 class VideoInfoSource:
