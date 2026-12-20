@@ -84,7 +84,8 @@ descriptions = {
                "Unlike on Load Video, this isn't always a strict upgrade over using a standalone VAE Decode.",
                "If you have multiple Video Combine outputs, then the VAE decode will be performed for each output node increasing execution time",
                "If you make any change to output settings on the Video Combine (such as changing the output format), the VAE decode will be performed again as the decoded result is (by design) not cached",
-               ]
+               ],
+        'video_metadata': '(optional) Metadata from a Load Video node to store in the output video in place of the current workflow',
         },
     'Widgets':{
         'frame_rate': 'The frame rate which will be used for the output video. Consider converting this to an input and connecting this to a Load Video with Video Info(Loaded)->fps. When including audio, failure to properly set this will result in audio desync',
@@ -118,6 +119,7 @@ descriptions = {
          'frame_count': 'The length of images just returned',
          'audio': 'The audio from the loaded video',
          'video_info': 'Exposes additional info about the video such as the source frame rate, or the total length',
+         'metadata': 'The workflow metadata stored in the video. Connect to video_metadata on Video Combine to keep it in the new output',
          'LATENT': 'The loaded images pre-converted to latents. Only available when a vae is connected',
          },
      'Widgets': {
@@ -147,6 +149,7 @@ descriptions = {
          'mask': 'Transparency data from the loaded video',
          'audio': 'The audio from the loaded video',
          'video_info': 'Exposes additional info about the video such as the source frame rate, or the total length',
+         'metadata': 'The workflow metadata stored in the video. Connect to video_metadata on Video Combine to keep it in the new output',
          'LATENT': 'The loaded images pre-converted to latents. Only available when a vae is connected',
          },
      'Widgets': {
@@ -174,6 +177,7 @@ descriptions = {
          'frame_count': 'The length of images just returned',
          'audio': 'The audio from the loaded video',
          'video_info': 'Exposes additional info about the video such as the source frame rate, or the total length',
+         'metadata': 'The workflow metadata stored in the video. Connect to video_metadata on Video Combine to keep it in the new output',
          'LATENT': 'The loaded images pre-converted to latents. Only available when a vae is connected',
          },
      'Widgets': {
@@ -202,6 +206,7 @@ descriptions = {
          'mask': 'Transparency data from the loaded video',
          'audio': 'The audio from the loaded video',
          'video_info': 'Exposes additional info about the video such as the source frame rate, or the total length',
+         'metadata': 'The workflow metadata stored in the video. Connect to video_metadata on Video Combine to keep it in the new output',
          'LATENT': 'The loaded images pre-converted to latents. Only available when a vae is connected',
          },
      'Widgets': {

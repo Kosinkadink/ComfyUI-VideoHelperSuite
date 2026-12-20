@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 from typing import Iterable
 import shutil
@@ -267,6 +268,33 @@ class LazyAudioMap(Mapping):
         return len(self._dict)
 def lazy_get_audio(file, start_time=0, duration=0, **kwargs):
     return LazyAudioMap(file, start_time, duration)
+
+def get_video_metadata(file):
+    """Read back the workflow metadata Video Combine embeds in a video"""
+    if ffmpeg_path is None:
+        return {}
+    res = subprocess.run([ffmpeg_path, "-v", "error", "-i", file, "-f", "ffmetadata", "-"],
+                         capture_output=True)
+    #Only global tags are relevant, stream and chapter sections follow them
+    tags = res.stdout.decode(*ENCODE_ARGS).replace("\r\n", "\n").split("\n[")[0]
+    metadata = {}
+    for key, value in re.findall(r"^([^=;\n]+)=((?:[^\\\n]|\\.)*)$", tags, re.M | re.S):
+        try:
+            value = json.loads(re.sub(r"\\(.)", r"\1", value, flags=re.S))
+        except ValueError:
+            continue
+        #Tags set by the container, such as minor_version, are never json objects
+        if not isinstance(value, dict):
+            continue
+        if key == "comment" or key == "COMMENT":
+            #Versions before 1.7.10 stored everything in comment, with prompt as a string
+            if isinstance(value.get("prompt"), str):
+                value["prompt"] = json.loads(value["prompt"])
+            metadata.update(value)
+        else:
+            #Matroska converts tag names to uppercase
+            metadata[key.lower() if key in ("PROMPT", "WORKFLOW") else key] = value
+    return metadata
 
 def is_url(url):
     return url.split("://")[0] in ["http", "https"]

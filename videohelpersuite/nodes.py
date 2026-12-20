@@ -420,6 +420,7 @@ class VideoCombine:
                 "audio": ("AUDIO",),
                 "meta_batch": ("VHS_BatchManager",),
                 "vae": ("VAE",),
+                "video_metadata": ("VHS_METADATA",),
             },
             "hidden": ContainsAll({
                 "prompt": "PROMPT",
@@ -451,6 +452,7 @@ class VideoCombine:
         manual_format_widgets=None,
         meta_batch=None,
         vae=None,
+        video_metadata=None,
         **kwargs
     ):
         if latents is not None:
@@ -506,17 +508,19 @@ class VideoCombine:
         output_files = []
 
         metadata = PngInfo()
-        video_metadata = {}
+        output_metadata = {}
         if prompt is not None:
             metadata.add_text("prompt", json.dumps(prompt))
-            video_metadata["prompt"] = prompt
+            output_metadata["prompt"] = prompt
         if extra_pnginfo is not None:
             for x in extra_pnginfo:
                 metadata.add_text(x, json.dumps(extra_pnginfo[x]))
-                video_metadata[x] = extra_pnginfo[x]
+                output_metadata[x] = extra_pnginfo[x]
             extra_options = extra_pnginfo.get('workflow', {}).get('extra', {})
         else:
             extra_options = {}
+        if video_metadata is not None:
+            output_metadata = video_metadata
         metadata.add_text("CreationTime", datetime.datetime.now().isoformat(" ")[:19])
 
         if meta_batch is not None and unique_id in meta_batch.outputs:
@@ -698,7 +702,7 @@ class VideoCombine:
                 else:
                     args += video_format['main_pass'] + bitrate_arg
                     merge_filter_args(args)
-                    output_process = ffmpeg_process(args, video_format, video_metadata, file_path, env)
+                    output_process = ffmpeg_process(args, video_format, output_metadata, file_path, env)
                 #Proceed to first yield
                 output_process.send(None)
                 if meta_batch is not None:
