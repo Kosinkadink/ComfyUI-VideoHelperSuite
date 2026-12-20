@@ -93,6 +93,7 @@ descriptions = {
         'format': 'The output format to use. Formats starting with, \'image\' are saved with PIL, but formats starting with \'video\' utilize the video_formats system. \'video\' options require ffmpeg and selecting one frequently adds additional options to the node.',
         'pingpong': 'Play the video normally, then repeat the video in reverse so that it \'pingpongs\' back and forth. This is frequently used to minimize the appearance of skips on very short animations.',
         'save_output': 'Specifies if output files should be saved to the output folder, or the temporary output folder',
+        'save_first_image': 'Saves the first frame as a png which includes the workflow. Disable to only output the video',
          'videopreview': 'Displays a preview for the processed result. If advanced previews is enabled, the output is always converted to a format viewable from the browser. If the video has audio, it will also be previewed when moused over. Additional preview options can be accessed with right click.',
         },
     'Common Format Widgets': {

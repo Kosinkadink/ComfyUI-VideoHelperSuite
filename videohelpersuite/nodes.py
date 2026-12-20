@@ -417,6 +417,7 @@ class VideoCombine:
                 "save_output": ("BOOLEAN", {"default": True}),
             },
             "optional": {
+                "save_first_image": ("BOOLEAN", {"default": True}),
                 "audio": ("AUDIO",),
                 "meta_batch": ("VHS_BatchManager",),
                 "vae": ("VAE",),
@@ -444,6 +445,7 @@ class VideoCombine:
         format="image/gif",
         pingpong=False,
         save_output=True,
+        save_first_image=True,
         prompt=None,
         extra_pnginfo=None,
         audio=None,
@@ -544,7 +546,7 @@ class VideoCombine:
         # save first frame as png to keep metadata
         first_image_file = f"{filename}_{counter:05}.png"
         file_path = os.path.join(full_output_folder, first_image_file)
-        if extra_options.get('VHS_MetadataImage', True) != False:
+        if save_first_image and extra_options.get('VHS_MetadataImage', True) != False:
             Image.fromarray(tensor_to_bytes(first_image)).save(
                 file_path,
                 pnginfo=metadata,
