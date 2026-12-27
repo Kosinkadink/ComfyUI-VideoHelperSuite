@@ -112,7 +112,7 @@ async def view_video(request):
     else:
         deadline = 'realtime'
 
-    args += ['-c:v', 'libvpx-vp9','-deadline', deadline, '-cpu-used', '8', '-f', 'webm', '-']
+    args += ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', deadline, '-cpu-used', '8', '-f', 'webm', '-']
 
     try:
         proc = await asyncio.create_subprocess_exec(*args, stdout=subprocess.PIPE,
