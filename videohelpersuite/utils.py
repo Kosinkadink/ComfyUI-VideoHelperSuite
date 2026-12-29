@@ -229,18 +229,19 @@ def get_audio(file, start_time=0, duration=0):
         args += ["-t", str(duration)]
     try:
         #TODO: scan for sample rate and maintain
+        #Mono and stereo are kept, any other layout is converted to one of them
+        args += ["-af", "aformat=channel_layouts=mono|stereo"]
         res =  subprocess.run(args + ["-f", "f32le", "-"],
                               capture_output=True, check=True)
         audio = torch.frombuffer(bytearray(res.stdout), dtype=torch.float32)
-        match = re.search(', (\\d+) Hz, (\\w+), ',res.stderr.decode(*ENCODE_ARGS))
+        #The output stream is listed last, after all of the input streams
+        matches = re.findall(', (\\d+) Hz, (\\w+), ',res.stderr.decode(*ENCODE_ARGS))
     except subprocess.CalledProcessError as e:
         raise Exception(f"VHS failed to extract audio from {file}:\n" \
                 + e.stderr.decode(*ENCODE_ARGS))
-    if match:
-        ar = int(match.group(1))
-        #NOTE: Just throwing an error for other channel types right now
-        #Will deal with issues if they come
-        ac = {"mono": 1, "stereo": 2}[match.group(2)]
+    if matches:
+        ar = int(matches[-1][0])
+        ac = {"mono": 1, "stereo": 2}[matches[-1][1]]
     else:
         ar = 44100
         ac = 2
