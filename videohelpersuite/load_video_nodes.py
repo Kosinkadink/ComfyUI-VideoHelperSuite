@@ -1,5 +1,6 @@
 import os
 import itertools
+from fractions import Fraction
 import numpy as np
 import torch
 from PIL import Image, ImageOps
@@ -75,6 +76,17 @@ def target_size(width, height, custom_width, custom_height, downscale_ratio=8) -
     height = int(height/downscale_ratio + 0.5) * downscale_ratio
     return (width, height)
 
+def _frame_rate_fraction(rate):
+    if isinstance(rate, (int, np.integer)):
+        return Fraction(int(rate))
+    # NumPy floats also provide as_integer_ratio, even on Python versions where
+    # Fraction cannot accept them directly. Only recover rates like 24000/1001
+    # if the simpler fraction round-trips to the supplied rate.
+    exact = Fraction(*rate.as_integer_ratio())
+    simple = exact.limit_denominator()
+    return simple if float(simple) == rate else exact
+
+
 def cv_frame_generator(video, force_rate, frame_load_cap, skip_first_frames,
                        select_every_nth, meta_batch=None, unique_id=None):
     video_cap = cv2.VideoCapture(video)
@@ -98,38 +110,33 @@ def cv_frame_generator(video, force_rate, frame_load_cap, skip_first_frames,
     total_frame_count = 0
     total_frames_evaluated = -1
     frames_added = 0
-    base_frame_time = 1 / fps
     prev_frame = None
+    target_fps = force_rate or fps
+    target_frame_time = 1 / target_fps
 
-    if force_rate == 0:
-        target_frame_time = base_frame_time
-    else:
-        target_frame_time = 1/force_rate
-
+    # Use integer ticks so an aligned output timestamp never slips to the next frame.
+    ratio = _frame_rate_fraction(target_fps) / _frame_rate_fraction(fps)
+    source_ticks, target_ticks = ratio.as_integer_ratio()
     if total_frames > 0:
-        if force_rate != 0:
-            yieldable_frames = int(total_frames / fps * force_rate)
-        else:
-            yieldable_frames = total_frames
-        if select_every_nth:
-            yieldable_frames //= select_every_nth
+        # Both timelines start at zero and end at the last source timestamp.
+        yieldable_frames = (total_frames - 1) * source_ticks // target_ticks + 1
+        yieldable_frames = max(0, yieldable_frames - skip_first_frames)
+        yieldable_frames = (yieldable_frames + select_every_nth - 1) // select_every_nth
         if frame_load_cap != 0:
             yieldable_frames =  min(frame_load_cap, yieldable_frames)
     else:
         yieldable_frames = 0
     yield (width, height, fps, duration, total_frames, target_frame_time, yieldable_frames)
     pbar = ProgressBar(yieldable_frames)
-    time_offset=target_frame_time
+    offset = target_ticks
     while video_cap.isOpened():
-        if time_offset < target_frame_time:
-            is_returned = video_cap.grab()
-            # if didn't return frame, video has ended
-            if not is_returned:
+        if offset < target_ticks:
+            if not video_cap.grab():
                 break
-            time_offset += base_frame_time
-        if time_offset < target_frame_time:
+            offset += source_ticks
+        if offset < target_ticks:
             continue
-        time_offset -= target_frame_time
+        offset -= target_ticks
         # if not at start_index, skip doing anything with frame
         total_frame_count += 1
         if total_frame_count <= skip_first_frames:
