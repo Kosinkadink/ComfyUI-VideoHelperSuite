@@ -25,7 +25,10 @@ class VAEDecodeBatched:
         for start_idx in range(0, samples["samples"].shape[0], per_batch):
             decoded.append(vae.decode(samples["samples"][start_idx:start_idx+per_batch]))
             pbar.update(per_batch)
-        return (torch.cat(decoded, dim=0), )
+        images = torch.cat(decoded, dim=0)
+        if images.ndim == 5: #Video VAEs return (batch, frames, height, width, channels)
+            images = images.flatten(0, 1)
+        return (images, )
 
 
 class VAEEncodeBatched:
