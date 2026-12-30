@@ -44,6 +44,9 @@ class VAEEncodeBatched:
     FUNCTION = "encode"
 
     def encode(self, vae, pixels, per_batch):
+        if getattr(vae, "latent_dim", 2) == 3 and not getattr(vae, "not_video", False):
+            #Video VAEs compress time, so all frames must be encoded together as a single video
+            per_batch = max(pixels.shape[0], 1)
         t = []
         pbar = ProgressBar(pixels.shape[0])
         for start_idx in range(0, pixels.shape[0], per_batch):
