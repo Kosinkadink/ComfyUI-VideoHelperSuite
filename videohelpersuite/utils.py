@@ -30,10 +30,11 @@ def ffmpeg_suitability(path):
         return 0
     score = 0
     #rough layout of the importance of various features
-    simple_criterion = [("libvpx", 20),("264",10), ("265",3),
-                        ("svtav1",5),("libopus", 1)]
+    simple_criterion = [("libvpx", 20),("libx264",10), ("libx265",3),
+                        ("libsvtav1",5),("libopus", 1)]
     for criterion in simple_criterion:
-        if version.find(criterion[0]) >= 0:
+        #--disable-libx264 and libopenh264 must not count as libx264
+        if version.find("--enable-" + criterion[0]) >= 0:
             score += criterion[1]
     #obtain rough compile year from copyright information
     copyright_index = version.find('2000-2')

@@ -326,7 +326,7 @@ def ffmpeg_process(args, video_format, video_metadata, file_path, env):
                 proc.stdin.flush()
                 proc.stdin.close()
                 res = proc.stderr.read()
-            except BrokenPipeError as e:
+            except OSError as e:
                 err = proc.stderr.read()
                 #Check if output file exists. If it does, the re-execution
                 #will also fail. This obscures the cause of the error
@@ -348,7 +348,7 @@ def ffmpeg_process(args, video_format, video_metadata, file_path, env):
                 proc.stdin.flush()
                 proc.stdin.close()
                 res = proc.stderr.read()
-            except BrokenPipeError as e:
+            except OSError as e:
                 res = proc.stderr.read()
                 raise Exception("An error occurred in the ffmpeg subprocess:\n" \
                         + res.decode(*ENCODE_ARGS))
@@ -376,7 +376,7 @@ def gifski_process(args, dimensions, frame_rate, video_format, file_path, env):
                 resff = procff.stderr.read()
                 resgs = procgs.stderr.read()
                 outgs = procgs.stdout.read()
-            except BrokenPipeError as e:
+            except OSError as e:
                 procff.stdin.close()
                 resff = procff.stderr.read()
                 resgs = procgs.stderr.read()
